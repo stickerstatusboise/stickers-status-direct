@@ -8,7 +8,7 @@ import { StickerPreview } from "@/components/sticker/StickerPreview";
 import { Icon } from "@/components/ui/Icon";
 import { useToast } from "@/components/ui/Toast";
 import { canAdjustArt, clampFit, DEFAULT_FIT, FIT_LIMITS, isDefaultFit, RASTER_TYPES, type ArtFit } from "@/lib/artwork";
-import { CATALOG, getMaterial, getProduct, getShape, type ShapeId } from "@/lib/catalog";
+import { CATALOG, getMaterial, getProduct, getShape, productFor, type ShapeId } from "@/lib/catalog";
 import { dimLabel, dims, newConfig, normalizeQty, type StickerConfig } from "@/lib/config";
 import { fmtQty, fmtSize, money } from "@/lib/format";
 import { calculatePrice, optionPriceCents } from "@/lib/pricing";
@@ -86,9 +86,11 @@ interface Props {
 export function Configurator({ productId, editing }: Props) {
   const router = useRouter();
   const toast = useToast();
-  const product = getProduct(editing?.productId ?? productId);
+  const startProduct = getProduct(editing?.productId ?? productId);
 
-  const [cfg, setCfg] = useState<StickerConfig>(() => (editing ? toConfig(editing) : newConfig(product.id)));
+  const [cfg, setCfg] = useState<StickerConfig>(() => (editing ? toConfig(editing) : newConfig(startProduct.id)));
+  // The heading (and the name in the cart) follows the shape and material the customer picks
+  const product = productFor(cfg.shape, cfg.material);
   // A file still "uploading" in a saved cart means the page closed mid-upload: it has to be added again
   const [files, setFiles] = useState<ArtFile[]>(() =>
     (editing?.files ?? []).map((f) => (f.status === "uploading" ? { ...f, status: "error", error: "Upload didn't finish. Remove it and add it again." } : f)),
@@ -111,7 +113,11 @@ export function Configurator({ productId, editing }: Props) {
     return () => document.body.classList.remove("has-mbar");
   }, []);
 
-  const set = (patch: Partial<StickerConfig>) => setCfg((c) => ({ ...c, ...patch }));
+  const set = (patch: Partial<StickerConfig>) =>
+    setCfg((c) => {
+      const next = { ...c, ...patch };
+      return { ...next, productId: productFor(next.shape, next.material).id };
+    });
   const price = calculatePrice(cfg);
   const d = dims(cfg);
   const sq = cfg.shape === "circle" || cfg.shape === "square";
@@ -196,6 +202,7 @@ export function Configurator({ productId, editing }: Props) {
     }
     const item: CartItem = {
       ...cfg,
+      productId: product.id,
       qty: normalizeQty(cfg.qty),
       uid: editing?.uid ?? newUid(),
       files: files.map(toCartFile),
@@ -265,7 +272,7 @@ export function Configurator({ productId, editing }: Props) {
               : {})}
           >
             <StickerPreview
-              art={art ? undefined : product.art}
+              art={art ? undefined : startProduct.art}
               url={art?.url}
               fit={fit}
               shape={cfg.shape}

@@ -106,6 +106,18 @@ const byId = <T extends { id: string }>(arr: T[], id: string | undefined): T =>
 
 export const getProduct = (id: string | undefined) => byId(CATALOG.products, id);
 export const findProduct = (id: string) => CATALOG.products.find((p) => p.id === id);
+const PLAIN_MATERIALS = ["gloss", "matte"];
+
+/** The product that best names a shape + material combo, so the configurator heading follows the customer's picks.
+ *  Special materials (clear, holographic, reflective) name the product; otherwise the shape does. */
+export function productFor(shape: string, material: string): Product {
+  if (!PLAIN_MATERIALS.includes(material)) {
+    const m = CATALOG.products.find((p) => p.material === material);
+    if (m) return m;
+  }
+  return CATALOG.products.find((p) => p.shape === shape && PLAIN_MATERIALS.includes(p.material)) ?? CATALOG.products[0];
+}
+
 export const getShape = (id: string | undefined) => byId(CATALOG.shapes, id);
 export const getMaterial = (id: string | undefined) => byId(CATALOG.materials, id);
 export const getShipping = (id: string | undefined) => byId(CATALOG.shipping, id);
