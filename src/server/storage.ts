@@ -11,6 +11,8 @@ export interface Storage {
   readHead(bucket: string, path: string, bytes: number): Promise<Uint8Array | null>;
   remove(bucket: string, paths: string[]): Promise<void>;
   downloadUrl(bucket: string, path: string, fileName: string, seconds?: number): Promise<string>;
+  /** A private link that opens the file in the browser instead of downloading it (proof previews). */
+  viewUrl(bucket: string, path: string, seconds?: number): Promise<string>;
 }
 
 export const storageConfigured = () => !!(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY);
@@ -44,6 +46,11 @@ export function supabaseStorage(): Storage {
     async downloadUrl(bucket, path, fileName, seconds = 300) {
       const { data, error } = await s.from(bucket).createSignedUrl(path, seconds, { download: fileName });
       if (error || !data) throw new Error(`Couldn't create download link: ${error?.message}`);
+      return data.signedUrl;
+    },
+    async viewUrl(bucket, path, seconds = 3600) {
+      const { data, error } = await s.from(bucket).createSignedUrl(path, seconds);
+      if (error || !data) throw new Error(`Couldn't create view link: ${error?.message}`);
       return data.signedUrl;
     },
   };

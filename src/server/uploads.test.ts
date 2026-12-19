@@ -5,7 +5,7 @@ import * as s from "./db/schema";
 import { resetDatabase, seedDatabase } from "./db/seed";
 import type { Db } from "./db/types";
 import type { Storage } from "./storage";
-import { attachUploads, canDownload, cleanupStaleUploads, completeUpload, startUpload, UploadError } from "./uploads";
+import { attachUploads, canDownload, cleanupStaleUploads, completeUpload, startProofUpload, startUpload, UploadError } from "./uploads";
 import { createTestDb } from "./test/db";
 
 /** In-memory stand-in for Supabase Storage. */
@@ -23,6 +23,9 @@ function fakeStorage() {
     },
     async downloadUrl(bucket, path) {
       return `https://storage.test/${bucket}/${path}?download`;
+    },
+    async viewUrl(bucket, path) {
+      return `https://storage.test/${bucket}/${path}`;
     },
   };
   return { storage, objects };
@@ -118,5 +121,26 @@ describe("uploads", () => {
     const maya = await byEmail("maya@boisebrew.example");
     const up = await startUpload(db, fake.storage, { name: "mine.png", size: 40, customerId: maya.id });
     expect(await canDownload(db, maya, await fileRow(up.fileId))).toBe(true);
+  });
+
+  it("takes staff proofs as PDF, PNG or JPG only, stored with the order in the proofs bucket", async () => {
+    const [o] = await db.select().from(s.orders).where(eq(s.orders.number, "SSD-1059"));
+    const base = { orderId: o.id, orderNumber: o.number, size: 40, staffId: o.customerId };
+    await expect(startProofUpload(db, fake.storage, { ...base, name: "proof.ai" })).rejects.toThrow(UploadError);
+    const up = await startProofUpload(db, fake.storage, { ...base, name: "Proof v1.png" });
+    expect(up.uploadUrl).toContain("/proofs/orders/SSD-1059/");
+    fake.objects.set(`proofs/${(await fileRow(up.fileId)).path}`, PNG(2000, 2000));
+    await completeUpload(db, fake.storage, up);
+    expect(await fileRow(up.fileId)).toMatchObject({ kind: "proof", status: "ready", orderId: o.id, width: 2000 });
+  });
+
+  it("cleans up week-old proof files that were never sent", async () => {
+    const [o] = await db.select().from(s.orders).where(eq(s.orders.number, "SSD-1059"));
+    const up = await startProofUpload(db, fake.storage, { orderId: o.id, orderNumber: o.number, name: "old.pdf", size: 40, staffId: o.customerId });
+    await db.update(s.files).set({ createdAt: new Date(Date.now() - 8 * 864e5) }).where(eq(s.files.id, up.fileId));
+    const sampleProofs = (await db.select().from(s.files).where(eq(s.files.kind, "proof"))).length;
+    expect(await cleanupStaleUploads(db, fake.storage)).toBe(1);
+    expect(await fileRow(up.fileId)).toBeUndefined();
+    expect((await db.select().from(s.files).where(eq(s.files.kind, "proof"))).length).toBe(sampleProofs - 1);
   });
 });

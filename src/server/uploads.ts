@@ -6,7 +6,7 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { and, eq, inArray, isNull, lt } from "drizzle-orm";
 import { detectFileType, extOf, imageSize, MIME, precheck, safeFileName, typeMatchesExt, UPLOAD_LIMITS } from "@/lib/uploads";
-import { files, orders, type Customer } from "./db/schema";
+import { files, orders, proofs, type Customer } from "./db/schema";
 import type { Db } from "./db/types";
 import { isStaff } from "./auth/customers";
 import { BUCKETS, type Storage } from "./storage";
@@ -49,6 +49,43 @@ export async function startUpload(
     status: "pending",
     uploadTokenHash: hash(token),
     uploadedBy: input.customerId ?? null,
+  });
+  return { fileId: id, token, uploadUrl: signedUrl };
+}
+
+/** File types staff can send as a proof: something every customer's phone can open. */
+export const PROOF_TYPES = ["pdf", "png", "jpg", "jpeg"];
+
+/** Staff upload a proof file for an order (step 1 of 2; then completeUpload checks it, same as artwork). */
+export async function startProofUpload(
+  db: Db,
+  storage: Storage,
+  input: { orderId: string; orderNumber: string; name: string; size: number; staffId: string },
+): Promise<StartedUpload> {
+  const name = String(input.name ?? "").slice(0, 200);
+  const size = Math.floor(Number(input.size));
+  const ext = extOf(name);
+  if (!PROOF_TYPES.includes(ext)) throw new UploadError("Proofs must be a PDF, PNG or JPG so the customer can open them on any device.");
+  const problem = precheck(name, size);
+  if (problem) throw new UploadError(problem);
+
+  const id = randomUUID();
+  const token = randomBytes(24).toString("base64url");
+  const path = `orders/${input.orderNumber.replace(/[^\w-]/g, "")}/${id}/${safeFileName(name)}`;
+  const { signedUrl } = await storage.createUploadUrl(BUCKETS.proofs, path);
+  await db.insert(files).values({
+    id,
+    kind: "proof",
+    bucket: BUCKETS.proofs,
+    path,
+    originalName: name,
+    mime: MIME[ext] ?? null,
+    ext,
+    sizeBytes: size,
+    status: "pending",
+    uploadTokenHash: hash(token),
+    orderId: input.orderId,
+    uploadedBy: input.staffId,
   });
   return { fileId: id, token, uploadUrl: signedUrl };
 }
@@ -96,25 +133,32 @@ export async function attachUploads(db: Db, refs: { fileId: string; token: strin
   return attached;
 }
 
-/** Delete uploads that never made it onto an order. */
+/** Delete uploads that never made it onto an order, and proof files that were never sent. */
 export async function cleanupStaleUploads(db: Db, storage: Storage, olderThanDays = 7) {
   const cutoff = new Date(Date.now() - olderThanDays * 864e5);
   const stale = await db
     .select({ id: files.id, bucket: files.bucket, path: files.path })
     .from(files)
     .where(and(isNull(files.orderId), eq(files.bucket, BUCKETS.artwork), lt(files.createdAt, cutoff)));
-  if (!stale.length) return 0;
-  await storage.remove(
-    BUCKETS.artwork,
-    stale.map((f) => f.path),
-  );
+  // Proof files staff uploaded but never sent
+  const unsent = await db
+    .select({ id: files.id, bucket: files.bucket, path: files.path })
+    .from(files)
+    .leftJoin(proofs, eq(proofs.fileId, files.id))
+    .where(and(eq(files.kind, "proof"), isNull(proofs.id), isNull(files.sampleArt), lt(files.createdAt, cutoff)));
+  const all = [...stale, ...unsent];
+  if (!all.length) return 0;
+  for (const bucket of [BUCKETS.artwork, BUCKETS.proofs]) {
+    const paths = all.filter((f) => f.bucket === bucket).map((f) => f.path);
+    if (paths.length) await storage.remove(bucket, paths);
+  }
   await db.delete(files).where(
     inArray(
       files.id,
-      stale.map((f) => f.id),
+      all.map((f) => f.id),
     ),
   );
-  return stale.length;
+  return all.length;
 }
 
 /** Who may download a file: staff; the customer whose order it's on; or whoever uploaded it before checkout. */
@@ -123,6 +167,11 @@ export async function canDownload(db: Db, viewer: Customer | null, file: typeof 
   if (isStaff(viewer)) return true;
   if (file.uploadedBy && file.uploadedBy === viewer.id) return true;
   if (!file.orderId) return false;
+  // A proof only becomes visible to the customer once it's been sent
+  if (file.kind === "proof") {
+    const [sent] = await db.select({ id: proofs.id }).from(proofs).where(eq(proofs.fileId, file.id));
+    if (!sent) return false;
+  }
   const [o] = await db.select({ customerId: orders.customerId }).from(orders).where(eq(orders.id, file.orderId));
   return o?.customerId === viewer.id;
 }

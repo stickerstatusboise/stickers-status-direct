@@ -38,6 +38,20 @@ Set in Vercel → Settings → Environment Variables:
 Without `STRIPE_SECRET_KEY` the checkout button stays disabled. Test card: 4242 4242 4242 4242, any future date, any CVC.
 Locally, `stripe listen --forward-to localhost:3000/api/stripe/webhook` (Stripe CLI) prints a webhook secret to use in `.env.local`.
 
+## Email (Resend)
+
+Order emails and shop alerts are sent through [Resend](https://resend.com) (free up to 3,000 emails a month).
+1. Resend → Domains → add `stickerstatusdirect.com` and add the DNS records it shows wherever the domain's DNS is managed. Wait for "Verified".
+2. Resend → API Keys → create a key with "Sending access".
+3. Vercel → Settings → Environment Variables (Production): `RESEND_API_KEY`, `EMAIL_FROM` (e.g. `Sticker Status Direct <orders@stickerstatusdirect.com>`), `SHOP_EMAIL` (the shop inbox). Redeploy.
+
+Without `RESEND_API_KEY` nothing is sent; emails wait in the `emails` table and go out once it's set (the daily job retries them, up to 5 tries).
+Wording lives in `src/server/email/templates.ts`. The staff order page (`/admin/orders/…`) shows each email's status.
+
+**Sign-in emails through Resend (unlocks the 6-digit code):** Supabase → Authentication → Emails → SMTP Settings → enable custom SMTP:
+host `smtp.resend.com`, port `465`, username `resend`, password = a Resend API key, sender = an address on your verified domain.
+Then edit the **Magic Link** and **Confirm signup** templates and add `Your code: {{ .Token }}` so customers can sign in on a different device from the one that got the email.
+
 ## Checks (run before calling a step done)
 
 ```bash

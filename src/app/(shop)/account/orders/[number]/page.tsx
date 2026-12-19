@@ -12,6 +12,7 @@ import { getProduct, getShipping, type ArtKey } from "@/lib/catalog";
 import { fmtDate, fmtDT, fmtDTfull, money, trackUrl } from "@/lib/format";
 import { getDb } from "@/server/db/client";
 import { requireCustomer } from "@/server/auth/session";
+import { proofFileView } from "@/server/proof-view";
 import { canViewOrder, getOrderDetail, stageTimes } from "@/server/queries";
 
 export const metadata: Metadata = { title: "Order", robots: { index: false } };
@@ -31,6 +32,7 @@ export default async function OrderPage({ params }: PageProps<"/account/orders/[
   const first = items[0];
   const proofArt = (p: typeof cur) => ((p?.file?.sampleArt as ArtKey | null) ?? d.art) || null;
   const ship = getShipping(o.shipMethod);
+  const shownFile = await proofFileView(shown?.file);
 
   let proofBody: React.ReactNode;
   if (!cur || !shown || !first) {
@@ -59,7 +61,7 @@ export default async function OrderPage({ params }: PageProps<"/account/orders/[
           </p>
         ) : null}
         <div className="proof-wrap">
-          <ProofSheet orderNumber={o.number} version={shown.version} sentAt={shown.sentAt} art={proofArt(shown)} item={first} />
+          <ProofSheet orderNumber={o.number} version={shown.version} sentAt={shown.sentAt} art={proofArt(shown)} item={first} file={shownFile} />
           {acts}
           {proofs.length > 1 || proofs[0].customerNote ? (
             <div>

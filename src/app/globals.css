@@ -595,3 +595,72 @@ body.has-mbar .toasts{bottom:calc(96px + env(safe-area-inset-bottom,0px))}
   .file > div:nth-child(2){flex:1}
   .file .acts{flex-basis:100%;justify-content:flex-end;margin-left:0}
 }
+
+/* Staff: admin dashboard and order view (ported from the prototype) */
+.adm{min-height:100vh;background:var(--bg-2)}
+.adm-top{background:var(--black);color:#fff;position:sticky;top:env(safe-area-inset-top,0px);z-index:40}
+.adm-top .wrap{display:flex;align-items:center;gap:14px;min-height:62px;flex-wrap:wrap;max-width:none}
+.adm-top .ttl{font-family:var(--display);font-weight:900;font-size:22px;text-transform:uppercase}
+.adm-top .ttl i{font-style:normal;color:#ff5a6e}
+.adm-search{margin-left:auto;display:flex;align-items:center;gap:8px;background:#1c1919;border-radius:999px;padding:0 14px;height:40px;color:#bdb4b4}
+.adm-search input{background:none;border:0;color:#fff;outline:none;width:200px}
+.adm-body{display:grid;grid-template-columns:250px minmax(0,1fr);gap:0;max-width:none}
+.adm-side{padding:20px 14px;border-right:1px solid var(--line);background:var(--surface);min-height:calc(100vh - 100px)}
+.adm-side button{display:flex;justify-content:space-between;align-items:center;width:100%;padding:10px 12px;border-radius:10px;font-weight:600;font-size:14px;color:var(--ink-2)}
+.adm-side button:hover{background:var(--bg-2)}
+.adm-side button[aria-current="true"]{background:var(--ink);color:var(--bg)}
+.adm-side .c{font-family:var(--mono);font-size:12px;font-weight:700;min-width:26px;text-align:center;border-radius:6px;padding:1px 6px;background:var(--bg-2);color:var(--ink)}
+.adm-side button[aria-current="true"] .c{background:var(--red);color:#fff}
+.adm-side .c.hot{background:var(--red);color:#fff}
+.adm-side h4{font-family:var(--mono);font-size:10.5px;letter-spacing:.16em;color:var(--muted);padding:14px 12px 6px;font-weight:700}
+.adm-main{padding:24px;min-width:0}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:20px}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+.kpi span{font-family:var(--mono);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.kpi b{display:block;font-family:var(--display);font-size:40px;font-weight:900;line-height:1;margin-top:6px}
+.kpi.hot b{color:var(--red)}
+@media (max-width:980px){.adm-body{grid-template-columns:1fr}.adm-side{min-height:0;display:flex;gap:6px;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line);padding:10px 14px}.adm-side h4{display:none}.adm-side button{width:auto;white-space:nowrap;gap:8px;flex:none}.kpis{grid-template-columns:repeat(2,1fr)}.adm-search input{width:120px}}
+.tbl-orders tbody tr{cursor:pointer}
+.tbl-orders tbody tr:hover td{background:var(--bg-2)}
+.tbl .th-art{width:48px;height:48px;border-radius:8px;background:#1a1616;padding:5px;display:grid;place-items:center}
+.tbl .th-art .stk,.tbl .th-art img{width:100%;height:100%;object-fit:contain}
+.tbl .oid{font-family:var(--mono);font-weight:700;white-space:nowrap}
+.drawer-bg{position:fixed;inset:0;background:rgba(10,8,8,.5);z-index:70;animation:fade .2s}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(760px,100vw);background:var(--bg);z-index:71;overflow-y:auto;box-shadow:var(--shadow-lg);animation:slide .25s cubic-bezier(.2,.8,.2,1);padding-bottom:env(safe-area-inset-bottom,0px)}
+@keyframes slide{from{transform:translateX(40px);opacity:0}}
+.dr-hd{position:sticky;top:0;background:var(--black);color:#fff;padding:calc(16px + env(safe-area-inset-top,0px)) 22px 16px;display:flex;align-items:center;gap:14px;z-index:2;flex-wrap:wrap}
+.dr-hd h2{font-size:34px}
+.dr-body{padding:20px 22px 40px;display:flex;flex-direction:column;gap:14px}
+.dr-body .card{padding:18px}
+.dr-body .card h3{font-size:20px}
+.kv{display:grid;grid-template-columns:120px 1fr;gap:6px 12px;font-size:14px}
+.kv dt{color:var(--muted)}
+.kv dd{margin:0;font-weight:600;word-break:break-word}
+.note{background:var(--warn-soft);border-radius:10px;padding:10px 12px;font-size:14px}
+.note small{display:block;font-family:var(--mono);font-size:11px;color:var(--muted);margin-top:4px}
+.revreq{background:var(--red-soft);border-radius:10px;padding:12px 14px;font-size:14px;color:var(--ink)}
+.revreq b{color:var(--red-ink)}
+.pending-proof{display:flex;gap:12px;align-items:center;padding:10px;border:1px dashed var(--muted);border-radius:12px}
+.pending-proof .pp-art{width:64px;height:64px;border-radius:8px;background:#1a1616;padding:6px;display:grid;place-items:center}
+.pending-proof .pp-art .stk,.pending-proof .pp-art img{width:100%;height:100%;object-fit:contain}
+.tbl.tbl-orders{min-width:860px}
+.tbl tbody tr a.rowlink{color:inherit;font:inherit}
+.adm-side a.adm-link{display:flex;justify-content:space-between;align-items:center;width:100%;padding:10px 12px;border-radius:10px;font-weight:600;font-size:14px;color:var(--ink-2)}
+.adm-side a.adm-link:hover{background:var(--bg-2)}
+.adm-side a.adm-link[aria-current="true"]{background:var(--ink);color:var(--bg)}
+.adm-side a.adm-link[aria-current="true"] .c{background:var(--red);color:#fff}
+@media (max-width:980px){.adm-side a.adm-link{width:auto;white-space:nowrap;gap:8px;flex:none}}
+/* The whole table row opens the order */
+.tbl-orders tbody tr{position:relative}
+.tbl-orders a.rowlink::after{content:"";position:absolute;inset:0}
+.tbl-orders a.rowlink:focus-visible{outline:none}
+.tbl-orders tr:has(a.rowlink:focus-visible) td{background:var(--bg-2);box-shadow:inset 0 2px 0 var(--red),inset 0 -2px 0 var(--red)}
+/* Staff order page */
+.adm-order{max-width:900px;margin:0 auto;padding:20px 16px 60px;display:flex;flex-direction:column;gap:14px}
+.adm-order .card{padding:18px;margin:0}
+.adm-order .card h3{font-size:20px;margin-bottom:10px}
+.adm-order-hd{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.adm-order-hd h1{font-family:var(--mono);font-size:28px;text-transform:none}
+.proof-file{display:block;max-width:100%;max-height:520px;margin:0 auto;border-radius:8px;background:#fff}
+.proof-pdf{width:100%;height:520px;border:0;border-radius:8px;background:#fff}
+.ps-stage:has(.proof-file,.proof-pdf){padding:16px}

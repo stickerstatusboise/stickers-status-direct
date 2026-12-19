@@ -43,6 +43,7 @@ const storage: Storage = {
   readHead: async () => PNG,
   remove: async () => {},
   downloadUrl: async () => "https://storage.test/dl",
+  viewUrl: async () => "https://storage.test/view",
 };
 async function uploadedPng(name = "logo.png") {
   const up = await startUpload(db, storage, { name, size: 40 });
@@ -138,6 +139,11 @@ describe("checkout → order", () => {
     const notes = await db.select().from(s.internalNotes).where(eq(s.internalNotes.orderId, order.id));
     expect(notes.map((n) => n.text).join(" ")).toMatch(/Design help.*Topaz/);
     expect((await db.select().from(s.notifications).where(eq(s.notifications.orderId, order.id)))[0].title).toBe("Order received");
+    const mail = await db.select().from(s.emails).where(eq(s.emails.orderId, order.id));
+    expect(mail.map((e) => [e.audience, e.kind, e.toEmail, e.status]).sort()).toEqual([
+      ["customer", "received", "riley@example.com", "pending"],
+      ["staff", "staff_new_order", null, "pending"],
+    ]);
   });
 
   it("never creates the order twice (webhook and success page racing)", async () => {
@@ -147,6 +153,8 @@ describe("checkout → order", () => {
     expect(a!.id).toBe(b!.id);
     expect(await db.select().from(s.orders).where(eq(s.orders.stripeSessionId, sessionId))).toHaveLength(1);
     expect((await orderForSession(db, fake.payments, sessionId))!.id).toBe(a!.id);
+    // …and never queues its emails twice
+    expect(await db.select().from(s.emails).where(eq(s.emails.orderId, a!.id))).toHaveLength(2);
   });
 
   it("puts orders from an existing customer's email on their account", async () => {

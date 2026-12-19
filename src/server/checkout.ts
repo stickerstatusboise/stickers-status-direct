@@ -17,6 +17,7 @@ import { CUSTOMER_NOTICE } from "@/lib/status";
 import { UPLOAD_LIMITS } from "@/lib/uploads";
 import { checkouts, customers, files, internalNotes, notifications, orderEvents, orderItems, orders, type Address, type Order } from "./db/schema";
 import type { Db } from "./db/types";
+import { queueCustomerEmail, queueStaffEmail } from "./email/outbox";
 import { attachUploads } from "./uploads";
 
 export class CheckoutError extends Error {}
@@ -306,7 +307,12 @@ export async function fulfillCheckout(db: Db, payments: Payments, sessionId: str
 
     await tx.insert(orderEvents).values({ orderId: order.id, status: "received", text: "Order placed online", actor: "customer", actorId: customer.id, actorName: "Customer" });
     const notice = CUSTOMER_NOTICE.received!(order.number);
-    await tx.insert(notifications).values({ customerId: customer.id, orderId: order.id, kind: "received", title: notice.title, body: notice.body });
+    const [n] = await tx
+      .insert(notifications)
+      .values({ customerId: customer.id, orderId: order.id, kind: "received", title: notice.title, body: notice.body })
+      .returning({ id: notifications.id });
+    await queueCustomerEmail(tx, { orderId: order.id, to: order.email, kind: "received", notificationId: n.id });
+    await queueStaffEmail(tx, { orderId: order.id, kind: "staff_new_order" });
     if (notes.length) await tx.insert(internalNotes).values(notes.map((text) => ({ orderId: order.id, authorName: "System", text })));
 
     await tx.update(checkouts).set({ status: "completed", orderId: order.id, completedAt: new Date() }).where(eq(checkouts.id, co.id));

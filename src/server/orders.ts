@@ -7,8 +7,10 @@
 import { and, desc, eq, sql } from "drizzle-orm";
 import { dueDateAfterApproval } from "@/lib/dates";
 import { ACTION_ONLY, canTransition, CUSTOMER_NOTICE, LOG_TEXT, STATUS, type OrderStatus } from "@/lib/status";
-import { notifications, orderEvents, orderItems, orders, proofs, type Order } from "./db/schema";
+import { files, notifications, orderEvents, orderItems, orders, proofs, type Order } from "./db/schema";
 import type { Db } from "./db/types";
+import { queueCustomerEmail, queueStaffEmail } from "./email/outbox";
+import type { EmailKind } from "./email/templates";
 
 export interface Actor {
   type: "customer" | "staff" | "system";
@@ -31,7 +33,24 @@ async function lockOrder(tx: Tx, orderId: string): Promise<Order> {
   return o;
 }
 
-async function logAndNotify(tx: Tx, o: Order, status: OrderStatus | null, text: string, actor: Actor, notify = true) {
+/** Customer-facing changes that also send an email (the rest only show in the account's notification bell). */
+const EMAILED: Partial<Record<OrderStatus, EmailKind>> = {
+  received: "received",
+  proof_ready: "proof_ready",
+  shipped: "shipped",
+  delivered: "delivered",
+  cancelled: "cancelled",
+};
+
+async function logAndNotify(
+  tx: Tx,
+  o: Order,
+  status: OrderStatus | null,
+  text: string,
+  actor: Actor,
+  opts: { notify?: boolean; email?: EmailKind | false } = {},
+) {
+  const notify = opts.notify ?? true;
   await tx.insert(orderEvents).values({
     orderId: o.id,
     status,
@@ -43,7 +62,9 @@ async function logAndNotify(tx: Tx, o: Order, status: OrderStatus | null, text: 
   const notice = status && notify ? CUSTOMER_NOTICE[status] : undefined;
   if (notice) {
     const { title, body } = notice(o.number);
-    await tx.insert(notifications).values({ customerId: o.customerId, orderId: o.id, kind: status!, title, body });
+    const [n] = await tx.insert(notifications).values({ customerId: o.customerId, orderId: o.id, kind: status!, title, body }).returning({ id: notifications.id });
+    const email = opts.email ?? EMAILED[status!];
+    if (email) await queueCustomerEmail(tx, { orderId: o.id, to: o.email, kind: email, notificationId: n.id });
   }
 }
 
@@ -88,6 +109,12 @@ export async function sendProof(db: Db, orderId: string, input: { fileId?: strin
     if (!["received", "review", "changes_requested"].includes(o.status)) {
       throw new OrderRuleError(`Can't send a proof while ${o.number} is ${STATUS[o.status].admin}`);
     }
+    if (input.fileId) {
+      const [f] = await tx.select().from(files).where(eq(files.id, input.fileId));
+      if (!f || f.kind !== "proof" || f.orderId !== o.id || f.status !== "ready") throw new OrderRuleError("That proof file isn't ready. Upload it again.");
+      const [used] = await tx.select({ id: proofs.id }).from(proofs).where(eq(proofs.fileId, f.id));
+      if (used) throw new OrderRuleError("That file was already sent as a proof. Upload the new version.");
+    }
     if (o.status === "received") {
       o = await setStatus(tx, o, "review");
       await logAndNotify(tx, o, "review", LOG_TEXT.review, actor);
@@ -121,6 +148,7 @@ export async function requestChanges(db: Db, orderId: string, note: string, acto
     await tx.update(proofs).set({ status: "changes_requested", customerNote: msg, respondedAt: new Date() }).where(eq(proofs.id, p.id));
     o = await setStatus(tx, o, "changes_requested");
     await logAndNotify(tx, o, "changes_requested", `Customer requested changes on v${p.version}`, actor);
+    await queueStaffEmail(tx, { orderId: o.id, kind: "staff_changes_requested" });
     return o;
   });
 }
@@ -152,7 +180,9 @@ export async function approveProof(db: Db, orderId: string, actor: Actor, now = 
     await logAndNotify(tx, o, "approved", `Customer approved proof v${p.version} (locked as production artwork)`, actor);
 
     o = await setStatus(tx, o, "production", { prodStage: "queued" });
-    await logAndNotify(tx, o, "production", "Moved to production queue automatically", SYSTEM);
+    // One email for the approval: "Approved! We're making your stickers", with the due date
+    await logAndNotify(tx, o, "production", "Moved to production queue automatically", SYSTEM, { email: "production" });
+    await queueStaffEmail(tx, { orderId: o.id, kind: "staff_approved" });
     return o;
   });
 }

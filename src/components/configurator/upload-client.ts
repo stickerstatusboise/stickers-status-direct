@@ -52,3 +52,22 @@ export async function uploadArtwork(file: File, kind: "artwork" | "reference", o
     return { ok: false, error: "Upload failed. Check your connection and retry.", retryable: true };
   }
 }
+
+/** Staff: upload a proof file for an order (same three steps, different starting point). */
+export async function uploadProof(
+  file: File,
+  orderNumber: string,
+  onProgress: (pct: number) => void,
+): Promise<{ ok: true; fileId: string } | { ok: false; error: string }> {
+  try {
+    const start = await postJson("/api/admin/proofs", { orderNumber, name: file.name, size: file.size });
+    if (!start.res.ok) return { ok: false, error: String(start.data.error ?? "Upload failed.") };
+    const { fileId, token, uploadUrl } = start.data as { fileId: string; token: string; uploadUrl: string };
+    if (!(await put(uploadUrl, file, onProgress))) return { ok: false, error: "Upload interrupted. Check your connection and try again." };
+    const done = await postJson("/api/uploads/complete", { fileId, token });
+    if (!done.res.ok) return { ok: false, error: String(done.data.error ?? "We couldn't check the file.") };
+    return { ok: true, fileId };
+  } catch {
+    return { ok: false, error: "Upload failed. Check your connection and try again." };
+  }
+}

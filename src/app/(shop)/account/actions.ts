@@ -6,6 +6,7 @@ import { getDb } from "@/server/db/client";
 import { orders } from "@/server/db/schema";
 import { updateProfile } from "@/server/auth/customers";
 import { getViewer } from "@/server/auth/session";
+import { sendQueuedEmailsAfterResponse } from "@/server/email/send";
 import { approveProof, OrderRuleError, requestChanges, type Actor } from "@/server/orders";
 
 export interface ActionResult {
@@ -34,6 +35,7 @@ export async function approveProofAction(number: string, confirmed: boolean): Pr
   } catch (e) {
     return fail(e);
   }
+  sendQueuedEmailsAfterResponse();
   revalidatePath(`/account/orders/${number}`);
   revalidatePath("/account");
   return { ok: true };
@@ -49,6 +51,7 @@ export async function requestChangesAction(number: string, note: string): Promis
   } catch (e) {
     return fail(e);
   }
+  sendQueuedEmailsAfterResponse();
   revalidatePath(`/account/orders/${number}`);
   revalidatePath("/account");
   return { ok: true };

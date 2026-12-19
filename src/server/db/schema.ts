@@ -263,6 +263,34 @@ export const notifications = pgTable(
 );
 
 /**
+ * Outgoing emails (an outbox). A row is written in the same transaction as the change it reports, so an email is
+ * queued exactly once; it's sent right after the request and retried by the daily job if the email service was down.
+ * audience "staff" goes to SHOP_EMAIL (resolved when sending).
+ */
+export const emails = pgTable(
+  "emails",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orderId: uuid("order_id").references(() => orders.id, { onDelete: "cascade" }),
+    notificationId: uuid("notification_id").references(() => notifications.id, { onDelete: "set null" }),
+    audience: text("audience").$type<"customer" | "staff">().notNull(),
+    /** Template name, e.g. received, proof_ready, production, staff_new_order (src/server/email/templates.ts). */
+    kind: text("kind").notNull(),
+    /** Customer address; null for staff emails. */
+    toEmail: text("to_email"),
+    /** pending → sending → sent, or failed (retried up to 5 times). */
+    status: text("status").notNull().default("pending"),
+    attempts: integer("attempts").notNull().default(0),
+    lastError: text("last_error"),
+    providerId: text("provider_id"),
+    claimedAt: ts("claimed_at"),
+    sentAt: ts("sent_at"),
+    createdAt: created(),
+  },
+  (t) => [index("emails_status_idx").on(t.status, t.createdAt)],
+);
+
+/**
  * A checkout in progress: the server-checked, server-priced cart, saved when the customer clicks Place order and
  * turned into an order once Stripe confirms payment. Stripe only gets this row's id.
  */

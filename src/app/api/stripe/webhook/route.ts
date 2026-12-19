@@ -3,6 +3,7 @@ import type Stripe from "stripe";
 import { getDb } from "@/server/db/client";
 import { stripeEvents } from "@/server/db/schema";
 import { fulfillCheckout } from "@/server/checkout";
+import { sendQueuedEmailsAfterResponse } from "@/server/email/send";
 import { stripe, stripePayments } from "@/server/stripe";
 
 /**
@@ -26,6 +27,7 @@ export async function POST(request: NextRequest) {
     try {
       const order = await fulfillCheckout(getDb(), stripePayments(), session.id);
       console.log(`[stripe] ${event.type} ${session.id} → ${order?.number ?? "not paid yet"}`);
+      sendQueuedEmailsAfterResponse();
     } catch (e) {
       console.error("[stripe] fulfilment failed", session.id, e);
       return new NextResponse("Fulfilment failed", { status: 500 }); // Stripe retries

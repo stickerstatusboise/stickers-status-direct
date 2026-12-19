@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Tracker } from "@/components/order/Tracker";
 import { getDb } from "@/server/db/client";
 import { orderForSession } from "@/server/checkout";
+import { sendQueuedEmailsAfterResponse } from "@/server/email/send";
 import { stripeConfigured, stripePayments } from "@/server/stripe";
 import { ClearCart } from "./ClearCart";
 
@@ -12,6 +13,9 @@ export default async function CheckoutSuccessPage({ searchParams }: PageProps<"/
   const sp = await searchParams;
   const sessionId = typeof sp.session_id === "string" && /^cs_[A-Za-z0-9_]+$/.test(sp.session_id) ? sp.session_id : null;
   const order = sessionId && stripeConfigured() ? await orderForSession(getDb(), stripePayments(), sessionId).catch(() => null) : null;
+
+  // If this page created the order (webhook not in yet), its confirmation email goes out now
+  if (order) sendQueuedEmailsAfterResponse();
 
   if (!order)
     return (

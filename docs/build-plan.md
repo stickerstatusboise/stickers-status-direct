@@ -1,6 +1,15 @@
 # Sticker Status Direct — build plan
 
-Status: **step 5 done** (Stripe checkout; the payment webhook creates the order). Step 4 done (artwork uploads to private storage). Step 3 done (sign-in, account, order page, tracker). Step 2 done (schema, migrations, sample data, order rules). Applied automatically by Vercel production builds (`vercel-build` → `scripts/deploy-db.ts`) once `DATABASE_URL` is set in Vercel. Next: step 6.
+Status: **step 6 done** (proofing loop + emails). Step 5 done (Stripe checkout; the payment webhook creates the order). Step 4 done (artwork uploads to private storage). Step 3 done (sign-in, account, order page, tracker). Step 2 done (schema, migrations, sample data, order rules). Applied automatically by Vercel production builds (`vercel-build` → `scripts/deploy-db.ts`) once `DATABASE_URL` is set in Vercel. Next: step 7.
+
+Step 6 notes:
+- Staff: `/admin` lists orders by status (KPIs, status sidebar, table; ported from the prototype). `/admin/orders/[number]` shows customer, payment, items, artwork downloads, design notes, internal notes, proof history, the email log and activity. Proof upload: `POST /api/admin/proofs` (staff only) → signed upload to the private `proofs` bucket → `/api/uploads/complete` (same file check as artwork) → `sendProofAction`. Proofs must be PDF, PNG or JPG.
+- `sendProof` checks the file belongs to the order, passed the check and wasn't sent before. Customers can only open a proof file once it's been sent. Unsent proof files are cleaned up after 7 days with the artwork.
+- Customer order page shows the real proof file (image inline, PDF in a frame with a full-screen link) through a one-hour private link; sample orders keep the drawn proof sheet.
+- Emails: an outbox table (`emails`). Rows are written in the same transaction as the change (so exactly once), sent right after the response with Next's `after()`, and retried by a daily cron (`/api/cron/send-emails`, needs `CRON_SECRET`) up to 5 times. Each send carries an idempotency key. Templates in `src/server/email/templates.ts` (plain functions; edit the wording there).
+- Customer emails: order received (with items and totals), proof ready / revised proof ready (with the staff message), approved and in production (with the due date), shipped (tracking link), delivered, cancelled. Quality check and other floor steps only show in the account bell. Shop alerts to `SHOP_EMAIL`: new order (flags design help, image enhancement, rush), changes requested (with the note), proof approved (due date).
+- Topaz is named only in staff emails and notes.
+- Not yet: status changes by hand, shipping/tracking entry (sends the "shipped" email), adding notes, search (all step 7).
 
 Step 5 notes:
 - Checkout form → server action `startCheckoutAction` → `buildPayload` (`src/server/checkout.ts`) re-validates everything, checks each upload's secret, and **reprices on the server with `calculatePrice`** → a `checkouts` row holds the priced cart → Stripe hosted Checkout page (card details never touch our server).
@@ -24,7 +33,7 @@ Step 3 notes:
 - Account tabs (orders, proofs, tracking, account info), order page (tracker, proof sheet, approve with checkbox / request changes, items, shipping, summary, activity), public Track Order (number + email, progress only), header bell via `/api/me`.
 - Staff can view any customer's account (`/account?as=<id>`) and any order, read-only. `/admin` and `/production` are staff-only placeholders until steps 7–8; customers get a 404 there.
 - Reorder button deferred to step 9. Order thumbnails use `files.sample_art` until real image previews in step 4.
-- Supabase's built-in email templates can't be edited without custom SMTP, so until step 6 the sign-in email only has the link (must be opened in the same browser; PKCE). Step 6: add `{{ .Token }}` to the Magic Link and Confirm signup templates so the 6-digit code works across devices.
+- Supabase's built-in email templates can't be edited without custom SMTP, so until step 6 the sign-in email only has the link (must be opened in the same browser; PKCE). Step 6: once Supabase sends through Resend (custom SMTP), add `{{ .Token }}` to the Magic Link and Confirm signup templates so the 6-digit code works across devices (see README → Email).
 - Supabase's built-in email sender only delivers to the project team's addresses and is rate-limited; customers need custom SMTP (Resend), step 6.
 
 Step 2 notes:

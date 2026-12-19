@@ -29,6 +29,13 @@
       "when": 1790561171234,
       "tag": "0003_checkouts",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797687911309,
+      "tag": "0004_emails",
+      "breakpoints": true
     }
   ]
 }
