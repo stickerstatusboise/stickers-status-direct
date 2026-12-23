@@ -1,0 +1,5 @@
+import type { Metadata } from "next";
+import { publicGallery } from "@/server/content";
+import { getDb } from "@/server/db/client";
+export const metadata: Metadata = { title: "Vehicle gallery", description: "Customer vehicles wearing EVSkinz graphics.", alternates: { canonical: "/gallery" } };
+export default async function Gallery() { const g = await publicGallery(await getDb(), 200); return <div className="wrap py-12"><h1>Vehicle gallery</h1>{g.length ? <div className="mt-8 columns-2 gap-4 lg:columns-3">{g.map((x) => <figure key={x.id} className="mb-4 break-inside-avoid bg-coal">{ }<img src={`/api/files/${x.fileId}`} alt={x.caption || x.vehicle || "Customer vehicle"} loading="lazy" className="w-full" /><figcaption className="p-3">{x.caption}<span className="hint block">{x.vehicle}</span></figcaption></figure>)}</div> : <p className="mt-6 max-w-xl border border-dashed border-[#555] p-6 text-lg">Placeholder: this page fills up with photos of real installs. We haven&apos;t added any yet, and we won&apos;t use stock pictures to pretend otherwise.</p>}</div>; }

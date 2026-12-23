@@ -1,0 +1,1 @@
+export default function Loading() { return <div className="wrap band" role="status"><span className="sr-only">Loading</span><div className="h-14 w-2/3 max-w-xl animate-pulse bg-coal" /><div className="mt-10 grid gap-4 md:grid-cols-3">{[0, 1, 2].map((i) => <div key={i} className="aspect-[4/3] animate-pulse bg-coal" />)}</div></div>; }

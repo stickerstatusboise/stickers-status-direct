@@ -1,0 +1,7 @@
+import type { Metadata } from "next";
+import { FAQ } from "@/lib/content";
+import { priceTag } from "@/lib/format";
+import { getDb } from "@/server/db/client";
+import { getSettings } from "@/server/settings";
+export const metadata: Metadata = { title: "Frequently asked questions", description: "Fit, installation, custom designs, removal and ordering questions about EVSkinz vinyl skins.", alternates: { canonical: "/faq" } };
+export default async function Faq() { const s = await getSettings(await getDb()), all = [...FAQ, { q: "Is there a discount for matching sets?", a: "Yes. Put the same design and color in your cart for more than one location on the same vehicle, and the set discount comes off automatically.", id: "bundles" }, { q: "How much is a custom design?", a: `The design fee is ${priceTag(s.customDesignFeeCents)} plus the price of the skin, with ${s.customRevisionLimit} rounds of changes included.` }]; return <div className="wrap py-12"><h1>Questions</h1><div className="mt-8 max-w-3xl">{all.map((f) => <details key={f.q} id={"id" in f ? f.id : undefined} open={"id" in f} className="group scroll-mt-24 border-b border-edge"><summary className="flex items-center justify-between gap-4 py-4 text-xl font-semibold hover:text-volt">{f.q}<span aria-hidden="true" className="text-2xl text-volt group-open:rotate-45">+</span></summary><p className="pb-5 text-[#d0d0d0]">{f.a}</p></details>)}</div></div>; }
