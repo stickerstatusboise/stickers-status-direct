@@ -12,8 +12,6 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
-    // EVSkinz is its own app with its own config
-    "evskinz/**",
   ]),
 ]);
 
