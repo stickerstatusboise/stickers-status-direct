@@ -1,0 +1,16 @@
+import { asc } from "drizzle-orm";
+import { saveMaterial, saveRate } from "@/app/admin/actions";
+import { dollars, grid, Head, New, Off, Row, Section } from "@/components/admin/ui";
+import { ActionForm, Check, Field, Submit } from "@/components/ui/Form";
+import { money } from "@/lib/format";
+import { requireAdmin } from "@/server/auth/session";
+import { getDb } from "@/server/db/client";
+import * as t from "@/server/db/schema";
+
+const M = ({ m }: { m?: typeof t.materials.$inferSelect }) => { const k = m?.id ?? "nm"; return <ActionForm action={saveMaterial} clear={!m} className="grid gap-4"><input type="hidden" name="id" value={m?.id ?? ""} /><div className={grid}><Field id={`n${k}`} label="Material" name="name" defaultValue={m?.name} required /><Field id={`f${k}`} label="Finish" name="finish" defaultValue={m?.finish} placeholder="Gloss" /><Field id={`p${k}`} label="Price change ($)" name="delta" defaultValue={dollars(m?.priceDeltaCents ?? 0)} /><Field id={`o${k}`} label="Order" name="sort" type="number" defaultValue={m?.sort ?? 0} /></div><Field id={`d${k}`} as="textarea" label="Description" name="description" defaultValue={m?.description} hint="Only list specs your supplier confirms." /><Check name="active" label="Customers can pick this" defaultChecked={m?.active ?? true} /><Submit className="btn btn-volt btn-sm justify-self-start">Save material</Submit></ActionForm>; };
+const R = ({ r }: { r?: typeof t.shippingRates.$inferSelect }) => { const k = r?.id ?? "nr"; return <ActionForm action={saveRate} clear={!r} className="grid gap-4"><input type="hidden" name="id" value={r?.id ?? ""} /><div className={grid}><Field id={`n${k}`} label="Name" name="name" defaultValue={r?.name} required /><Field id={`e${k}`} label="Detail" name="detail" defaultValue={r?.detail} placeholder="USPS or UPS Ground" /><Field id={`p${k}`} label="Price ($)" name="price" defaultValue={dollars(r?.priceCents)} required /><Field id={`f${k}`} label="Free over ($)" name="freeOver" defaultValue={dollars(r?.freeOverCents)} hint="Leave empty for never" /><Field id={`o${k}`} label="Order" name="sort" type="number" defaultValue={r?.sort ?? 0} /></div><Check name="active" label="Offer at checkout" defaultChecked={r?.active ?? true} /><Submit className="btn btn-volt btn-sm justify-self-start">Save rate</Submit></ActionForm>; };
+export default async function Shipping() {
+  await requireAdmin("/admin/shipping");
+  const db = await getDb(), [ms, rs] = await Promise.all([db.select().from(t.materials).orderBy(asc(t.materials.sort)), db.select().from(t.shippingRates).orderBy(asc(t.shippingRates.sort))]);
+  return <><Head title="Materials and shipping" /><Section title="Materials"><New label="Add material"><M /></New>{ms.map((m) => <Row key={m.id} title={`${m.name}, ${m.finish}`} meta={m.priceDeltaCents ? `${m.priceDeltaCents > 0 ? "+" : ""}${money(m.priceDeltaCents)}` : "No extra cost"} tags={<Off show={!m.active} />}><M m={m} /></Row>)}</Section><Section title="Shipping rates"><New label="Add rate"><R /></New>{rs.map((r) => <Row key={r.id} title={r.name} meta={`${money(r.priceCents)}${r.freeOverCents ? `, free over ${money(r.freeOverCents)}` : ""}`} tags={<Off show={!r.active} />}><R r={r} /></Row>)}</Section></>;
+}
